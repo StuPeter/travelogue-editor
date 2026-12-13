@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from build_cover_prompt import build, validate
+from build_cover_prompt import build, validate, check_titles
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -15,6 +15,13 @@ ROOT = Path(__file__).resolve().parent.parent
 class CoverTests(unittest.TestCase):
     def recipe(self):
         return json.loads((ROOT/"assets/examples/stone-macro.json").read_text(encoding="utf-8"))
+
+    def test_user_title(self):
+        recipe = self.recipe()
+        titles = {t["role"]:t["content"] for t in recipe["text"]}
+        check_titles(recipe, titles)
+        with self.assertRaisesRegex(ValueError, "headline"):
+            check_titles(recipe, {"headline":"用户指定标题"})
 
     def test_shipped_examples_and_v5_recipe_compile(self):
         paths=list((ROOT/"assets/examples").glob("*.json"))+[ROOT/"assets/railway-cover-recipe.json"]

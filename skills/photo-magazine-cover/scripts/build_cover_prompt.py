@@ -125,15 +125,29 @@ def build(recipe,preset=None):
     return "\n\n".join(blocks)+"\n"
 
 
+def check_titles(recipe, rules):
+    for key in ("masthead", "headline"):
+        if key in rules:
+            actual = [t["content"] for t in recipe["text"] if t["role"] == key]
+            if actual != [rules[key]]:
+                raise ValueError(f"{key}: expected {rules[key]!r}, found {actual!r}")
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--recipe",type=Path,required=True)
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--check-inputs",action="store_true")
+    parser.add_argument("--rules", type=Path)
     args=parser.parse_args()
     try:
         recipe=json.loads(args.recipe.read_text(encoding="utf-8-sig"))
         prompt=build(recipe)
+        path = args.rules or args.recipe.parent / "user-rules.json"
+        if args.rules or path.exists():
+            if not path.is_file():
+                raise ValueError(f"Missing user rules: {path}")
+            check_titles(recipe, json.loads(path.read_text(encoding="utf-8-sig")))
         if args.check_inputs:
             for item in recipe["inputs"]:
                 if not item.get("source") or not (args.recipe.parent/item["source"]).is_file():

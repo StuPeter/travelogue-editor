@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.1 — 2026-12-13
+
+- Preserve named photo assignments and exact copy via independent user-rules.json checks before PDF export. Cover 2.0.1 checks requested masthead and headline before prompt compilation.
+
+## 3.0.0 — 2026-12-13
+
+- Main Skill 3.0.0 and standalone cover Skill 2.0.0. Personal travel journals and photography books favor original photographs. Geographic features retain researched explainers and art-directed covers.
+- Add memory sourcing, paired photo selection, pacing, a reader review, six cover briefs and local HTML cover and spread proofs.
+- Proofs use manual ratings and illustrative layouts. Independent full-issue validation with unfamiliar personal albums remains outstanding.
+
 ## 2.5.0 — 2026-11-21
 
 - Protect important subject regions when cropping photographs and report source area lost.

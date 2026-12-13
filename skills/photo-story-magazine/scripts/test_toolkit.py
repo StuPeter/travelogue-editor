@@ -32,6 +32,29 @@ class ToolkitTests(unittest.TestCase):
         return dict(type="text",text="正文测试与数字 2026",x=10,y=10,w=100,h=30,
                     role="body",color="#102a20",background="#ffffff",**kw)
 
+    def test_user_rules(self):
+        photo = "01_桥边.jpg"
+        Image.new("RGB", (50, 50)).save(self.root / photo)
+        rule = {"headline":"桥边", "items":[{"page":"test", "id":"a", "src":photo, "caption":"桥边的鞋"}]}
+        (self.root/"user-rules.json").write_text(json.dumps(rule), encoding="utf-8")
+        elements = [dict(self.textbox(), id="headline", text="桥边"),
+                    dict(type="image", id="a", src=photo, x=10,y=45,w=40,h=40),
+                    dict(self.textbox(), id="a-caption", text="桥边的鞋", y=90)]
+        out = render_plan(self.plan(elements), FONT_MANIFEST, self.root/"ok")
+        report = json.loads((out/"layout-report.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(report["verified_user_rules"]), 3)
+        self.assertIn("桥边的鞋", PdfReader(out/"magazine.pdf").pages[0].extract_text())
+        for index, change in [(0, {"text":"桥畔"}), (1, {"src":"other/"+photo}),
+                              (2, {"text":"桥边的鞋。"}), (2, {"opacity":0})]:
+            bad = [dict(e) for e in elements]
+            bad[index].update(change)
+            with self.assertRaisesRegex(LayoutError, "test/"):
+                render_plan(self.plan(bad), FONT_MANIFEST, self.root/"bad")
+        for bad in [elements[1:], elements[:-1], elements+[elements[1]]]:
+            with self.assertRaisesRegex(LayoutError, "test/"):
+                render_plan(self.plan(bad), FONT_MANIFEST, self.root/"bad")
+        self.assertFalse((self.root/"bad"/"magazine.pdf").exists())
+
     def test_protected_crop(self):
         box = (0, 0, 100, 100)
         self.assertEqual(crop_geometry(300, 100, box, keep_region=[0, 0, .2, 1]),

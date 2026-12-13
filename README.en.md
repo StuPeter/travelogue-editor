@@ -1,6 +1,8 @@
 # Travelogue Editor · 旅图编辑
 
-**Turn travel photographs into an editorial magazine with stories, explainers and considered page design.**
+**Make a personal travel journal, a geographic feature or a photography book.**
+
+Version 3.0 adds source-aware personal storytelling, original-photo covers for journals, paired photo sequencing and a local HTML proof board.
 
 [中文](README.md) · [Releases](https://github.com/StuPeter/travelogue-editor/releases) · [Development](docs/development.md)
 

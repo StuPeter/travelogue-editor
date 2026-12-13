@@ -291,13 +291,60 @@ def split_spreads(source, target, plan):
         writer.write(stream)
 
 
-def render_plan(plan_path, font_manifest, out, preview=False, dpi=90, asset_root=None, allow_demo=False, crop_previews=False):
+def check_user_rules(plan, path, root):
+    """Compare the independent brief with actual drawable elements before export."""
+    if not path.is_file():
+        raise LayoutError(f"Missing user rules: {path}")
+    rules = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(rules, dict) or not rules or set(rules) - {"masthead", "headline", "items"}:
+        raise LayoutError("Expected masthead, headline or items in user rules")
+    items = rules.get("items", [])
+    if not isinstance(items, list):
+        raise LayoutError("Expected a list of items")
+    cover = plan["pages"][0]
+    checks = [(cover, key, "text", rules[key]) for key in ("masthead", "headline") if key in rules]
+    for rule in items:
+        if not isinstance(rule, dict) or set(rule) - {"page", "id", "src", "text", "caption"}:
+            raise LayoutError(f"Invalid user rule: {rule}")
+        if ("src" in rule) == ("text" in rule) or ("caption" in rule and "src" not in rule):
+            raise LayoutError("Use either text or src with optional caption")
+        pages = [p for p in plan["pages"] if p.get("id") == rule.get("page")]
+        if not rule.get("page") or len(pages) != 1:
+            raise LayoutError(f"Missing or ambiguous page: {rule.get('page')}")
+        key = "src" if "src" in rule else "text"
+        checks.append((pages[0], rule["id"], key, rule[key]))
+        if "caption" in rule:
+            checks.append((pages[0], rule["id"] + "-caption", "text", rule["caption"]))
+    if not checks:
+        raise LayoutError("Empty user rules")
+    verified = []
+    for page, slot, key, expected in checks:
+        where = f"{page.get('id', 'cover')}/{slot}"
+        if not isinstance(slot, str) or not slot.strip() or not isinstance(expected, str) or not expected.strip():
+            raise LayoutError(f"{where}: empty or invalid user rule")
+        found = [e for e in page["elements"] if e.get("id") == slot]
+        kind = "image" if key == "src" else "text"
+        if len(found) != 1 or found[0]["type"] != kind or found[0].get("opacity", 1) <= 0:
+            raise LayoutError(f"{where}: expected one visible {kind} for {expected!r}")
+        actual = found[0][key]
+        matches = ((root / actual).resolve() == (root / expected).resolve()
+                   if key == "src" else actual == expected)
+        if not matches:
+            raise LayoutError(f"{where}: expected {expected!r}, found {actual!r}")
+        verified.append({"page": page.get("id"), "id": slot, key: actual})
+    return verified
+
+
+def render_plan(plan_path, font_manifest, out, preview=False, dpi=90, asset_root=None, allow_demo=False, crop_previews=False, rules_path=None):
     plan_path, out = Path(plan_path).resolve(), Path(out).resolve()
     plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
     if plan.get("schema_version") != 1 or not plan.get("pages"):
         raise LayoutError("Expected schema_version: 1 and nonempty pages")
     if plan.get("kind") == "component-demo" and not allow_demo:
         raise LayoutError("Component teaching plan: use --demo for technical checks; create a new issue plan for production")
+    explicit = rules_path is not None or "user_rules" in plan
+    rules = Path(rules_path) if rules_path is not None else plan_path.parent / plan.get("user_rules", "user-rules.json")
+    verified = check_user_rules(plan, rules, Path(asset_root or plan_path.parent)) if explicit or rules.exists() else []
     out.mkdir(parents=True, exist_ok=True)
     names = ["magazine-spreads.pdf", "magazine.pdf", "layout-report.json"]
     if any((out / name).exists() for name in names):
@@ -313,7 +360,7 @@ def render_plan(plan_path, font_manifest, out, preview=False, dpi=90, asset_root
         renderer = Renderer(font_manifest, asset_root or plan_path.parent, proof_dir)
         renderer.render(plan, temp/names[0])
         split_spreads(temp/names[0], temp/names[1], plan)
-        renderer.report.update({"title": plan["title"], "page_mm": plan.get("page_mm", [190, 254]),
+        renderer.report.update({"verified_user_rules": verified, "title": plan["title"], "page_mm": plan.get("page_mm", [190, 254]),
                                 "spreads": len(plan["pages"]),
                                 "leaves": sum(p.get("leaves", 2) for p in plan["pages"]),
                                 "font_profile": renderer.fonts["profile"],
@@ -335,6 +382,7 @@ if __name__ == "__main__":
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--fonts", type=Path, required=True, help="Prepared font-manifest.json")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--rules", type=Path)
     parser.add_argument("--asset-root", type=Path)
     parser.add_argument("--crop-previews", action="store_true")
     parser.add_argument("--preview", action="store_true")
@@ -342,6 +390,6 @@ if __name__ == "__main__":
     parser.add_argument("--demo", action="store_true", help="Explicitly run a component teaching plan")
     args = parser.parse_args()
     try:
-        print(render_plan(args.plan, args.fonts, args.out, args.preview, args.dpi, args.asset_root, args.demo, args.crop_previews))
+        print(render_plan(args.plan, args.fonts, args.out, args.preview, args.dpi, args.asset_root, args.demo, args.crop_previews, args.rules))
     except (LayoutError, KeyError, ValueError) as exc:
         parser.exit(2, f"Layout rejected: {exc}\n")
